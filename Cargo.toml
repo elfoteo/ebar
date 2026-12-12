@@ -2,12 +2,12 @@
 name = "ebar"
 version = "0.1.0"
 edition = "2021"
-description = "Hyprland status bar - Rust port of the C original"
+description = "A modular Hyprland status bar"
 license = "MIT"
 
 [[bin]]
 name = "ebar"
-path = "src-rs/main.rs"
+path = "src/main.rs"
 
 [dependencies]
 gtk = "0.18"

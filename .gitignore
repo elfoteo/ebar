@@ -1,5 +1,4 @@
-build/*
+*.log
 .cache/*
 .cache
-
 /target

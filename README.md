@@ -1,10 +1,10 @@
 # ebar
 
-A beautiful, modular, and customizable Hyprland bar written in C with GTK3 and Layer Shell.
+A beautiful, modular, and customizable Hyprland bar written in Rust with GTK3 and Layer Shell.
 
 ## Features
 
-- **Modular Architecture**: Clean C codebase split into logical components.
+- **Modular Architecture**: Clean Rust codebase split into logical components.
 - **INI Configuration**: Easily customized via `~/.config/ebar/ebar.conf`.
 - **Layout Flexibility**: Custom widget placement across `left`, `center`, and `right` sections.
 - **Visual Modes**:
@@ -24,17 +24,17 @@ A beautiful, modular, and customizable Hyprland bar written in C with GTK3 and L
 
 ## Requirements
 
-### Libraries (build-time)
+### Toolchain and libraries (build-time)
+- A recent stable Rust toolchain (`cargo`)
+- `pkg-config`
 - `gtk3`
 - `gtk-layer-shell`
-- `upower-glib`
-- `librsvg`
-- `libnm` (NetworkManager client library)
-- `pthread`, `math`, `cairo`
+- `librsvg` (SVG icon loader)
+- `libpulse`
 
 On Arch Linux:
 ```bash
-sudo pacman -S gtk3 gtk-layer-shell upower librsvg networkmanager
+sudo pacman -S rust pkgconf gtk3 gtk-layer-shell librsvg libpulse networkmanager
 ```
 
 ### Fonts (runtime)
@@ -46,12 +46,13 @@ On Arch Linux:
 sudo pacman -S noto-fonts ttf-jetbrains-mono-nerd
 ```
 
-### CLI tools (runtime)
-- `pactl`: Volume control.
+### CLI tools and services (runtime)
+- `brightnessctl`: Backlight control.
 - `playerctl`: Media metadata and controls.
 - `nvidia-smi`: Optional, for GPU metrics.
 - BlueZ/`bluetoothd`: Optional, for Bluetooth quick settings.
-- `nmcli`: Required for WiFi (part of NetworkManager). The WiFi backend must be **wpa_supplicant** (not iwd). Set `backend=wpa_supplicant` in `/etc/NetworkManager/NetworkManager.conf` if needed.
+- UPower: Battery status.
+- `nmcli`: Required for hidden WiFi networks and saved-connection setup (part of NetworkManager). The WiFi backend must be **wpa_supplicant** (not iwd). Set `backend=wpa_supplicant` in `/etc/NetworkManager/NetworkManager.conf` if needed.
 
 ### LED permissions (ChromeOS mode)
 The quick-settings LEDs menu reads and writes to sysfs files under `/sys/class/leds/`.
@@ -82,12 +83,13 @@ Then log out and back in for the group change to take effect.
 
 1. **Build**:
    ```bash
-   make
+   cargo build --release
    ```
 2. **Launch**:
    ```bash
    ~/coding/c/ebar/launch.sh
    ```
+   `launch.sh` runs `cargo build --release`, then restarts the bar.
    *Note: On first run, a default config will be generated at `~/.config/ebar/ebar.conf`.*
 
 3. **Hyprland Integration**:

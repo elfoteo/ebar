@@ -1,7 +1,8 @@
 # Rust port plan and implementation notes
 
-Status: **complete and runtime-verified**. The C sources are untouched; the Rust
-implementation lives in `src-rs/` and builds the same `ebar` binary.
+Status: **complete and runtime-verified**. Rust is the default and only
+implementation; the C sources have been removed. The code lives in `src/` and
+builds the `ebar` binary.
 
 ## Brief plan
 
@@ -22,7 +23,7 @@ implementation lives in `src-rs/` and builds the same `ebar` binary.
 
 ## Module mapping
 
-| C source | Rust module |
+| Original C source | Rust module |
 | --- | --- |
 | `main.c` | `main.rs` |
 | `types.h` | `model.rs`, `state.rs` |
@@ -92,8 +93,8 @@ cargo build --release
 ./target/release/ebar
 ```
 
-Use `./launch-rs.sh` for the same kill/build/background behaviour as the
-original launch script. Configuration remains `~/.config/ebar/ebar.conf`.
+Use `./launch.sh` to build, stop any running bar, and start the new binary in
+the background. Configuration remains `~/.config/ebar/ebar.conf`.
 
 ## Verification performed
 

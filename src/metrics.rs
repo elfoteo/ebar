@@ -270,7 +270,7 @@ fn fetch_battery(shared: &Shared) {
                     let Some(props) = get_all_properties(&conn, &path, "org.freedesktop.UPower.Device") else {
                         continue;
                     };
-                    let kind = props.get("Kind").and_then(|v| v.get::<u32>()).unwrap_or(0);
+                    let kind = props.get("Type").and_then(|v| v.get::<u32>()).unwrap_or(0);
                     if kind != 2 {
                         continue;
                     }

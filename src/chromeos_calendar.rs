@@ -21,10 +21,10 @@ const MONTH_TITLE_HEIGHT: i32 = 34;
 const WEEKDAY_HEIGHT: i32 = 30;
 const MONTH_HEADER_HEIGHT: i32 = MONTH_TITLE_HEIGHT + WEEKDAY_HEIGHT;
 const CELL_SIZE: i32 = 32;
-const INITIAL_PAST_MONTHS: i32 = 8;
-const INITIAL_FUTURE_MONTHS: i32 = 8;
-const LOAD_CHUNK_MONTHS: i32 = 6;
-const LOAD_THRESHOLD_PX: f64 = 900.0;
+const INITIAL_PAST_MONTHS: i32 = 5;
+const INITIAL_FUTURE_MONTHS: i32 = 5;
+const LOAD_CHUNK_MONTHS: i32 = 3;
+const LOAD_THRESHOLD_PX: f64 = 700.0;
 const MONTHS: [&str; 12] = [
     "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
     "november", "december",
@@ -166,6 +166,7 @@ fn apply_calendar_css(gui: &Rc<Gui>) {
     let accent = &gui.shared.config.chromeos.accent_color;
     let accent_light = crate::util::lighten_hex_color(accent, 0.18);
     let mut css = String::new();
+    css.push_str("* { text-shadow: none; box-shadow: none; } ");
     css.push_str(".calendar-window { background: none; } ");
     css.push_str("#calendar-bg { background-color: #2b2b2b; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1); } ");
     css.push_str(".calendar-header { min-height: 54px; padding: 0 12px 0 20px; } ");
@@ -283,13 +284,10 @@ fn build_month_grid(
     let days = days_in_month(year, month) as i32;
     let rows = month_row_count(year, month) as i32;
 
+    grid.set_row_homogeneous(true);
+
     for row in 0..rows {
         for col in 0..7 {
-            let cell = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            cell.set_size_request(-1, ROW_HEIGHT);
-            cell.set_halign(gtk::Align::Fill);
-            cell.set_valign(gtk::Align::Fill);
-
             let index = row * 7 + col;
             if index >= first && index < first + days {
                 let day = (index - first + 1) as u32;
@@ -300,6 +298,8 @@ fn build_month_grid(
                 button.set_halign(gtk::Align::Center);
                 button.set_valign(gtk::Align::Center);
                 button.set_size_request(CELL_SIZE, CELL_SIZE);
+                button.set_margin_top(3);
+                button.set_margin_bottom(3);
                 button.style_context().add_class("calendar-day");
                 if date == selected {
                     button.style_context().add_class("calendar-day-selected");
@@ -310,10 +310,13 @@ fn build_month_grid(
                         select_date(&ui, date);
                     }
                 });
-                cell.add(&button);
-                day_buttons.push((date, button));
+                day_buttons.push((date, button.clone()));
+                grid.attach(&button, col, row, 1, 1);
+            } else {
+                let blank = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                blank.set_size_request(1, ROW_HEIGHT);
+                grid.attach(&blank, col, row, 1, 1);
             }
-            grid.attach(&cell, col, row, 1, 1);
         }
     }
     grid
@@ -481,10 +484,24 @@ fn prepend_months(ui: &Rc<RefCell<CalendarUi>>) {
     }
 
     let target = old_value + added_height;
-    let ui_for_scroll = Rc::downgrade(ui);
-    glib::timeout_add_local_once(Duration::from_millis(5), move || {
-        apply_scroll_later(ui_for_scroll, target, 20);
-    });
+    let scroll = ui.borrow().scroll.clone();
+    let adjustment = scroll.vadjustment();
+    let max_now = (adjustment.upper() - adjustment.page_size()).max(0.0);
+    if max_now >= target - 0.5 {
+        {
+            let mut u = ui.borrow_mut();
+            u.suppress_scroll = false;
+            u.loading = false;
+        }
+        let clamped = target.clamp(0.0, max_now);
+        adjustment.set_value(clamped);
+        update_header_for_value(ui, clamped);
+    } else {
+        let ui_for_scroll = Rc::downgrade(ui);
+        glib::timeout_add_local_once(Duration::from_millis(5), move || {
+            apply_scroll_later(ui_for_scroll, target, 20);
+        });
+    }
 }
 
 fn append_months(ui: &Rc<RefCell<CalendarUi>>) {

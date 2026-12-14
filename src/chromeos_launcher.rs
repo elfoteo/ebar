@@ -145,6 +145,7 @@ fn app_name_for_child(child: &gtk::FlowBoxChild) -> Option<String> {
 fn apply_launcher_css(gui: &Rc<Gui>) {
     let accent = &gui.shared.config.chromeos.accent_color;
     let mut css = String::new();
+    css.push_str("* { text-shadow: none; box-shadow: none; } ");
     css.push_str(".launcher-window { background: none; } ");
     css.push_str("#launcher-bg {   background-color: #2b2b2b;   border-radius: 24px;   border: 1px solid rgba(255,255,255,0.1);   padding: 16px; } ");
     css.push_str(".launcher-search {   background-color: #3c3c3c;   border-radius: 24px;   padding: 8px 16px;   margin-bottom: 24px;   color: white;   font-size: 16px;   border: 1px solid transparent; } ");

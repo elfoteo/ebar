@@ -82,6 +82,8 @@ pub fn slider_set_right_active(range: &gtk::Range, active: bool) {
 
 /// Keep the slider track and the mute button in sync with the real mute state.
 pub fn sync_volume_mute_state(range: &gtk::Range, muted: bool) {
+    slider_set_muted(range, muted);
+    update_slider_minimum_state(range);
     let ctx = range.style_context();
     if muted {
         ctx.add_class("cb-menu-slider-muted");

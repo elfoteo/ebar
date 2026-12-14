@@ -1,10 +1,10 @@
-//! ChromeOS date-button calendar popup.
+//! ChromeOS date-button calendar popup with infinite month scrolling.
 
 use crate::chromeos_launcher::close_all_chromeos_launchers;
 use crate::chromeos_menu::{
     close_all_chromeos_menus, pointer_is_over_widget, MENU_HEIGHT, MENU_WIDTH,
 };
-use crate::icons::{ICON_CALENDAR, ICON_CHEVRON_DOWN, ICON_CHEVRON_UP};
+use crate::icons::ICON_CALENDAR;
 use crate::state::{BarWindow, Gui};
 use crate::util::{
     apply_css_from_string, apply_forcergbx_bypass, destroy_widget, get_time_ms, setup_transparent_window,
@@ -12,11 +12,19 @@ use crate::util::{
 use gtk::prelude::*;
 use gtk_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 const ROW_HEIGHT: i32 = 38;
+const MONTH_TITLE_HEIGHT: i32 = 34;
+const WEEKDAY_HEIGHT: i32 = 30;
+const MONTH_HEADER_HEIGHT: i32 = MONTH_TITLE_HEIGHT + WEEKDAY_HEIGHT;
 const CELL_SIZE: i32 = 32;
+const INITIAL_PAST_MONTHS: i32 = 8;
+const INITIAL_FUTURE_MONTHS: i32 = 8;
+const LOAD_CHUNK_MONTHS: i32 = 6;
+const LOAD_THRESHOLD_PX: f64 = 900.0;
 const MONTHS: [&str; 12] = [
     "january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
     "november", "december",
@@ -38,8 +46,21 @@ pub struct CalendarDate {
 
 #[derive(Clone, Copy)]
 enum ScrollMode {
-    Top,
     SelectedWeek,
+    MonthStart,
+}
+
+#[derive(Clone, Copy)]
+struct CalendarSection {
+    year: i32,
+    month: u32,
+    rows: u32,
+}
+
+impl CalendarSection {
+    fn height(self) -> f64 {
+        (MONTH_HEADER_HEIGHT + self.rows as i32 * ROW_HEIGHT) as f64
+    }
 }
 
 pub struct CalendarUi {
@@ -48,15 +69,12 @@ pub struct CalendarUi {
     body_box: gtk::Box,
     scroll: gtk::ScrolledWindow,
     selected: CalendarDate,
-    display_year: i32,
-    display_month: u32,
+    sections: VecDeque<CalendarSection>,
     visible_year: i32,
     visible_month: u32,
-    next_year: i32,
-    next_month: u32,
-    top_month_height: f64,
     day_buttons: Vec<(CalendarDate, gtk::Button)>,
     suppress_scroll: bool,
+    loading: bool,
 }
 
 fn is_leap_year(year: i32) -> bool {
@@ -152,15 +170,15 @@ fn apply_calendar_css(gui: &Rc<Gui>) {
     css.push_str("#calendar-bg { background-color: #2b2b2b; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1); } ");
     css.push_str(".calendar-header { min-height: 54px; padding: 0 12px 0 20px; } ");
     css.push_str(".calendar-title { color: #e8eaed; font-size: 19px; font-weight: 600; } ");
-    css.push_str(".calendar-icon-btn { background: transparent; color: #e8eaed; border-radius: 999px; min-width: 34px; min-height: 34px; padding: 0; font-size: 16px; font-weight: 400; font-family: \"JetBrainsMonoNerdFont\"; } ");
+    css.push_str(".calendar-icon-btn { background: transparent; color: #e8eaed; border-radius: 999px; min-width: 34px; min-height: 34px; padding: 0; font-size: 16px; font-weight: 400; font-family: \"JetBrainsMonoNerdFont\"; transition: background-color 150ms ease; } ");
     css.push_str(".calendar-icon-btn:hover { background-color: rgba(255,255,255,0.08); } ");
     css.push_str(".calendar-icon-btn:active { background-color: rgba(255,255,255,0.14); } ");
     css.push_str(".calendar-accent-line { min-height: 2px; background-color: ");
     css.push_str(accent);
     css.push_str("; } ");
-    css.push_str(".calendar-weekday { color: #e8eaed; font-size: 12px; font-weight: 500; min-height: 30px; opacity: 0.8; } ");
-    css.push_str(".calendar-month-title { color: #e8eaed; font-size: 18px; font-weight: 600; margin: 12px 0 4px 20px; } ");
-    css.push_str(".calendar-day { background: transparent; color: #e8eaed; font-size: 14px; font-weight: 500; min-width: 32px; min-height: 32px; padding: 0; border-radius: 999px; } ");
+    css.push_str(".calendar-weekday { color: #e8eaed; font-size: 12px; font-weight: 500; opacity: 0.8; } ");
+    css.push_str(".calendar-month-title { color: #e8eaed; font-size: 18px; font-weight: 600; margin-left: 20px; } ");
+    css.push_str(".calendar-day { background: transparent; color: #e8eaed; font-size: 14px; font-weight: 500; min-width: 32px; min-height: 32px; padding: 0; border-radius: 999px; transition: background-color 150ms ease; } ");
     css.push_str(".calendar-day:hover { background-color: rgba(255,255,255,0.08); } ");
     css.push_str(".calendar-day:active { background-color: rgba(255,255,255,0.14); } ");
     css.push_str(".calendar-day-selected, .calendar-day-selected:hover, .calendar-day-selected:active { background-color: ");
@@ -184,10 +202,50 @@ fn weekday_grid() -> gtk::Grid {
         label.style_context().add_class("calendar-weekday");
         label.set_halign(gtk::Align::Center);
         label.set_valign(gtk::Align::Center);
-        label.set_size_request(-1, 30);
+        label.set_size_request(-1, WEEKDAY_HEIGHT);
         grid.attach(&label, col as i32, 0, 1, 1);
     }
     grid
+}
+
+fn update_header_for_value(ui: &Rc<RefCell<CalendarUi>>, value: f64) {
+    let (visible_year, visible_month, title, changed) = {
+        let mut u = ui.borrow_mut();
+        let mut acc = 0.0;
+        let mut found = u
+            .sections
+            .back()
+            .map(|s| (s.year, s.month))
+            .unwrap_or((u.visible_year, u.visible_month));
+        for section in &u.sections {
+            let h = section.height();
+            if value < acc + h {
+                found = (section.year, section.month);
+                break;
+            }
+            acc += h;
+        }
+        let changed = found != (u.visible_year, u.visible_month);
+        if changed {
+            u.visible_year = found.0;
+            u.visible_month = found.1;
+        }
+        (found.0, found.1, u.title_label.clone(), changed)
+    };
+    if changed {
+        title.set_text(&month_label(visible_year, visible_month));
+    }
+}
+
+fn month_offset(sections: &VecDeque<CalendarSection>, year: i32, month: u32) -> Option<f64> {
+    let mut acc = 0.0;
+    for section in sections {
+        if section.year == year && section.month == month {
+            return Some(acc);
+        }
+        acc += section.height();
+    }
+    None
 }
 
 fn select_date(ui: &Rc<RefCell<CalendarUi>>, date: CalendarDate) {
@@ -261,133 +319,284 @@ fn build_month_grid(
     grid
 }
 
-fn add_month_section(
-    body: &gtk::Box,
+fn build_month_section(
     day_buttons: &mut Vec<(CalendarDate, gtk::Button)>,
     ui_weak: &Weak<RefCell<CalendarUi>>,
     year: i32,
     month: u32,
     selected: CalendarDate,
-) {
+) -> (gtk::Box, CalendarSection) {
+    let wrapper = gtk::Box::new(gtk::Orientation::Vertical, 0);
+
     let title = gtk::Label::new(Some(&month_label(year, month)));
     title.style_context().add_class("calendar-month-title");
     title.set_halign(gtk::Align::Start);
-    body.pack_start(&title, false, false, 0);
-    body.pack_start(&weekday_grid(), false, false, 0);
+    title.set_valign(gtk::Align::Center);
+    title.set_size_request(-1, MONTH_TITLE_HEIGHT);
+    wrapper.pack_start(&title, false, false, 0);
+    wrapper.pack_start(&weekday_grid(), false, false, 0);
+
     let grid = build_month_grid(day_buttons, ui_weak, year, month, selected);
-    body.pack_start(&grid, false, false, 0);
+    wrapper.pack_start(&grid, false, false, 0);
+    wrapper.show_all();
+
+    let rows = month_row_count(year, month);
+    (wrapper, CalendarSection { year, month, rows })
 }
 
-fn rebuild_body(ui: &Rc<RefCell<CalendarUi>>, target_year: i32, target_month: u32, scroll_mode: ScrollMode) {
-    let (body_box, title_label, selected, ui_weak) = {
+fn apply_scroll_later(ui_weak: Weak<RefCell<CalendarUi>>, target: f64, attempts_left: u32) {
+    let Some(ui) = ui_weak.upgrade() else { return };
+    let scroll = {
+        let u = ui.borrow();
+        u.scroll.clone()
+    };
+    let adjustment = scroll.vadjustment();
+    let max_value = (adjustment.upper() - adjustment.page_size()).max(0.0);
+    if max_value < target - 0.5 && attempts_left > 0 {
+        let weak = Rc::downgrade(&ui);
+        glib::timeout_add_local_once(Duration::from_millis(5), move || {
+            apply_scroll_later(weak, target, attempts_left - 1);
+        });
+        return;
+    }
+    let clamped = target.clamp(0.0, max_value);
+    {
+        let mut u = ui.borrow_mut();
+        u.suppress_scroll = false;
+        u.loading = false;
+    }
+    adjustment.set_value(clamped);
+    update_header_for_value(&ui, clamped);
+}
+
+fn rebuild_around(
+    ui: &Rc<RefCell<CalendarUi>>,
+    center_year: i32,
+    center_month: u32,
+    selected: CalendarDate,
+    mode: ScrollMode,
+) {
+    let (body_box, ui_weak) = {
         let mut u = ui.borrow_mut();
         u.suppress_scroll = true;
-        (u.body_box.clone(), u.title_label.clone(), u.selected, Rc::downgrade(ui))
+        u.loading = true;
+        u.selected = selected;
+        (u.body_box.clone(), Rc::downgrade(ui))
     };
 
     for child in body_box.children() {
         destroy_widget(&child);
     }
 
+    let mut sections = VecDeque::new();
     let mut day_buttons = Vec::new();
-    let top_grid = build_month_grid(&mut day_buttons, &ui_weak, target_year, target_month, selected);
-    body_box.pack_start(&top_grid, false, false, 0);
 
-    let (next_year, next_month) = next_month(target_year, target_month);
-    add_month_section(
-        &body_box,
-        &mut day_buttons,
-        &ui_weak,
-        next_year,
-        next_month,
-        selected,
-    );
+    let mut cursor = (center_year, center_month);
+    for _ in 0..INITIAL_PAST_MONTHS {
+        cursor = prev_month(cursor.0, cursor.1);
+    }
+    let total_months = INITIAL_PAST_MONTHS + 1 + INITIAL_FUTURE_MONTHS;
+    for _ in 0..total_months {
+        let (year, month) = cursor;
+        let (wrapper, section) = build_month_section(&mut day_buttons, &ui_weak, year, month, selected);
+        body_box.pack_start(&wrapper, false, false, 0);
+        sections.push_back(section);
+        cursor = next_month(year, month);
+    }
+
+    let center_offset = month_offset(&sections, center_year, center_month).unwrap_or(0.0);
+    let week_offset = match mode {
+        ScrollMode::SelectedWeek
+            if selected.year == center_year && selected.month == center_month =>
+        {
+            week_index(center_year, center_month, selected.day) as f64 * ROW_HEIGHT as f64
+        }
+        _ => 0.0,
+    };
+    let target = center_offset + MONTH_HEADER_HEIGHT as f64 + week_offset;
 
     {
         let mut u = ui.borrow_mut();
-        u.display_year = target_year;
-        u.display_month = target_month;
-        u.visible_year = target_year;
-        u.visible_month = target_month;
-        u.next_year = next_year;
-        u.next_month = next_month;
-        u.top_month_height = month_row_count(target_year, target_month) as f64 * ROW_HEIGHT as f64;
+        u.sections = sections;
+        u.visible_year = center_year;
+        u.visible_month = center_month;
         u.day_buttons = day_buttons;
     }
-    title_label.set_text(&month_label(target_year, target_month));
+    let title_label = ui.borrow().title_label.clone();
+    title_label.set_text(&month_label(center_year, center_month));
     body_box.show_all();
-
-    let scroll_value = match scroll_mode {
-        ScrollMode::Top => 0.0,
-        ScrollMode::SelectedWeek => {
-            if selected.year == target_year && selected.month == target_month {
-                week_index(target_year, target_month, selected.day) as f64 * ROW_HEIGHT as f64
-            } else {
-                0.0
-            }
-        }
-    };
 
     let ui_for_scroll = Rc::downgrade(ui);
     glib::timeout_add_local_once(Duration::from_millis(5), move || {
-        apply_scroll_later(ui_for_scroll, scroll_value, 10);
+        apply_scroll_later(ui_for_scroll, target, 20);
     });
 }
 
-fn apply_scroll_later(ui: Weak<RefCell<CalendarUi>>, value: f64, attempts_left: u32) {
-    let Some(ui_rc) = ui.upgrade() else { return };
-    let (scroll, suppress) = {
-        let u = ui_rc.borrow();
-        (u.scroll.clone(), u.suppress_scroll)
+fn prepend_months(ui: &Rc<RefCell<CalendarUi>>) {
+    let (first_year, first_month, selected, body_box, old_value, ui_weak) = {
+        let mut u = ui.borrow_mut();
+        if u.loading || u.sections.is_empty() {
+            return;
+        }
+        u.loading = true;
+        u.suppress_scroll = true;
+        let first = *u.sections.front().unwrap();
+        (
+            first.year,
+            first.month,
+            u.selected,
+            u.body_box.clone(),
+            u.scroll.vadjustment().value(),
+            Rc::downgrade(ui),
+        )
     };
-    if !suppress {
-        return;
+
+    let mut cursor = (first_year, first_month);
+    let mut new_months = Vec::with_capacity(LOAD_CHUNK_MONTHS as usize);
+    for _ in 0..LOAD_CHUNK_MONTHS {
+        cursor = prev_month(cursor.0, cursor.1);
+        new_months.push(cursor);
     }
+    new_months.reverse(); // oldest first
+
+    let mut added_height = 0.0;
+    let mut new_sections = Vec::with_capacity(new_months.len());
+    let mut new_buttons = Vec::new();
+    for (index, (year, month)) in new_months.into_iter().enumerate() {
+        let (wrapper, section) =
+            build_month_section(&mut new_buttons, &ui_weak, year, month, selected);
+        body_box.pack_start(&wrapper, false, false, 0);
+        body_box.reorder_child(&wrapper, index as i32);
+        wrapper.show_all();
+        added_height += section.height();
+        new_sections.push(section);
+    }
+
+    {
+        let mut u = ui.borrow_mut();
+        for section in new_sections.into_iter().rev() {
+            u.sections.push_front(section);
+        }
+        u.day_buttons.extend(new_buttons);
+    }
+
+    let target = old_value + added_height;
+    let ui_for_scroll = Rc::downgrade(ui);
+    glib::timeout_add_local_once(Duration::from_millis(5), move || {
+        apply_scroll_later(ui_for_scroll, target, 20);
+    });
+}
+
+fn append_months(ui: &Rc<RefCell<CalendarUi>>) {
+    let (last_year, last_month, selected, body_box, ui_weak) = {
+        let mut u = ui.borrow_mut();
+        if u.loading || u.sections.is_empty() {
+            return;
+        }
+        u.loading = true;
+        let last = *u.sections.back().unwrap();
+        (
+            last.year,
+            last.month,
+            u.selected,
+            u.body_box.clone(),
+            Rc::downgrade(ui),
+        )
+    };
+
+    let mut cursor = (last_year, last_month);
+    let mut new_sections = Vec::with_capacity(LOAD_CHUNK_MONTHS as usize);
+    let mut new_buttons = Vec::new();
+    for _ in 0..LOAD_CHUNK_MONTHS {
+        cursor = next_month(cursor.0, cursor.1);
+        let (year, month) = cursor;
+        let (wrapper, section) =
+            build_month_section(&mut new_buttons, &ui_weak, year, month, selected);
+        body_box.pack_start(&wrapper, false, false, 0);
+        wrapper.show_all();
+        new_sections.push(section);
+    }
+
+    {
+        let mut u = ui.borrow_mut();
+        u.sections.extend(new_sections);
+        u.day_buttons.extend(new_buttons);
+        u.loading = false;
+    }
+}
+
+fn go_today(ui: &Rc<RefCell<CalendarUi>>) {
+    let today = today();
+    let bw = ui.borrow().bw.upgrade();
+    if let Some(bw) = bw {
+        bw.borrow_mut().calendar_selected = Some(today);
+    }
+    rebuild_around(ui, today.year, today.month, today, ScrollMode::SelectedWeek);
+}
+
+fn scroll_to_offset(ui: &Rc<RefCell<CalendarUi>>, offset: f64) {
+    let scroll = ui.borrow().scroll.clone();
     let adjustment = scroll.vadjustment();
     let max_value = (adjustment.upper() - adjustment.page_size()).max(0.0);
-    if max_value <= 0.0 && attempts_left > 0 {
-        let weak = Rc::downgrade(&ui_rc);
-        glib::timeout_add_local_once(Duration::from_millis(5), move || {
-            apply_scroll_later(weak, value, attempts_left - 1);
-        });
-        return;
-    }
-    ui_rc.borrow_mut().suppress_scroll = false;
-    adjustment.set_value(value.clamp(0.0, max_value));
+    let clamped = offset.clamp(0.0, max_value);
+    adjustment.set_value(clamped);
+    update_header_for_value(ui, clamped);
 }
 
 fn navigate_month(ui: &Rc<RefCell<CalendarUi>>, delta: i32) {
-    let (year, month) = {
+    let (year, month, selected) = {
         let u = ui.borrow();
-        (u.visible_year, u.visible_month)
+        (u.visible_year, u.visible_month, u.selected)
     };
     let (target_year, target_month) = if delta < 0 {
         prev_month(year, month)
     } else {
         next_month(year, month)
     };
-    rebuild_body(ui, target_year, target_month, ScrollMode::Top);
+    let offset = {
+        let u = ui.borrow();
+        month_offset(&u.sections, target_year, target_month)
+    };
+    match offset {
+        Some(section_offset) => {
+            scroll_to_offset(ui, section_offset + MONTH_HEADER_HEIGHT as f64);
+        }
+        None => {
+            rebuild_around(ui, target_year, target_month, selected, ScrollMode::MonthStart);
+        }
+    }
 }
 
-fn go_today(ui: &Rc<RefCell<CalendarUi>>) {
-    let today = today();
-    let bw = {
-        let mut u = ui.borrow_mut();
-        u.selected = today;
-        for (button_date, button) in &u.day_buttons {
-            let ctx = button.style_context();
-            if *button_date == today {
-                ctx.add_class("calendar-day-selected");
-            } else {
-                ctx.remove_class("calendar-day-selected");
-            }
+fn chevron_button(up: bool) -> gtk::Button {
+    let button = gtk::Button::new();
+    button.set_relief(gtk::ReliefStyle::None);
+    button.set_can_focus(false);
+    button.set_valign(gtk::Align::Center);
+    button.style_context().add_class("calendar-icon-btn");
+
+    let area = gtk::DrawingArea::new();
+    area.set_size_request(16, 16);
+    area.set_halign(gtk::Align::Center);
+    area.set_valign(gtk::Align::Center);
+    area.connect_draw(move |_, cr| {
+        cr.set_source_rgba(0xe8 as f64 / 255.0, 0xea as f64 / 255.0, 0xed as f64 / 255.0, 1.0);
+        cr.set_line_width(1.6);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        cr.set_line_join(gtk::cairo::LineJoin::Round);
+        if up {
+            cr.move_to(3.0, 10.0);
+            cr.line_to(8.0, 5.0);
+            cr.line_to(13.0, 10.0);
+        } else {
+            cr.move_to(3.0, 6.0);
+            cr.line_to(8.0, 11.0);
+            cr.line_to(13.0, 6.0);
         }
-        u.bw.upgrade()
-    };
-    if let Some(bw) = bw {
-        bw.borrow_mut().calendar_selected = Some(today);
-    }
-    rebuild_body(ui, today.year, today.month, ScrollMode::SelectedWeek);
+        let _ = cr.stroke();
+        glib::Propagation::Proceed
+    });
+    button.add(&area);
+    button
 }
 
 fn icon_button(icon: &str) -> gtk::Button {
@@ -462,8 +671,8 @@ fn create_calendar_window(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) -> (gtk::W
     header.pack_start(&title_label, true, true, 0);
 
     let today_btn = icon_button(ICON_CALENDAR);
-    let up_btn = icon_button(ICON_CHEVRON_UP);
-    let down_btn = icon_button(ICON_CHEVRON_DOWN);
+    let up_btn = chevron_button(true);
+    let down_btn = chevron_button(false);
     let icons = gtk::Box::new(gtk::Orientation::Horizontal, 4);
     icons.pack_start(&today_btn, false, false, 0);
     icons.pack_start(&up_btn, false, false, 0);
@@ -496,15 +705,12 @@ fn create_calendar_window(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) -> (gtk::W
         body_box: body_box.clone(),
         scroll: scroll.clone(),
         selected,
-        display_year: selected.year,
-        display_month: selected.month,
+        sections: VecDeque::new(),
         visible_year: selected.year,
         visible_month: selected.month,
-        next_year: selected.year,
-        next_month: selected.month,
-        top_month_height: 0.0,
         day_buttons: Vec::new(),
         suppress_scroll: true,
+        loading: true,
     }));
 
     {
@@ -532,27 +738,38 @@ fn create_calendar_window(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) -> (gtk::W
         });
     }
 
-    rebuild_body(&ui, selected.year, selected.month, ScrollMode::SelectedWeek);
+    rebuild_around(
+        &ui,
+        selected.year,
+        selected.month,
+        selected,
+        ScrollMode::SelectedWeek,
+    );
 
     {
         let weak = Rc::downgrade(&ui);
         scroll.vadjustment().connect_value_changed(move |adj| {
             let Some(ui) = weak.upgrade() else { return };
-            let mut u = ui.borrow_mut();
-            if u.suppress_scroll {
+            let (suppress, loading, value, page, upper) = {
+                let u = ui.borrow();
+                (
+                    u.suppress_scroll,
+                    u.loading,
+                    adj.value(),
+                    adj.page_size(),
+                    adj.upper(),
+                )
+            };
+            if suppress {
                 return;
             }
-            let (visible_year, visible_month) = if adj.value() + 0.5 >= u.top_month_height {
-                (u.next_year, u.next_month)
-            } else {
-                (u.display_year, u.display_month)
-            };
-            if visible_year != u.visible_year || visible_month != u.visible_month {
-                u.visible_year = visible_year;
-                u.visible_month = visible_month;
-                let title = u.title_label.clone();
-                drop(u);
-                title.set_text(&month_label(visible_year, visible_month));
+            update_header_for_value(&ui, value);
+            if !loading {
+                if value < LOAD_THRESHOLD_PX {
+                    prepend_months(&ui);
+                } else if value + page > upper - LOAD_THRESHOLD_PX {
+                    append_months(&ui);
+                }
             }
         });
     }

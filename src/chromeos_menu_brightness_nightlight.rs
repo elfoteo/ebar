@@ -85,7 +85,10 @@ pub fn chromeos_menu_on_nightlight_clicked(bw: &Rc<RefCell<BarWindow>>, gui: &Rc
         }
         nightlight_set_level(gui, last);
     }
-    crate::chromeos_menu_quick_settings::chromeos_menu_show_main(bw, gui);
+    if let Some(range) = bw.borrow().cb_menu_brightness_slider.clone() {
+        let active = gui.shared.sys().nightlight_level > 0;
+        crate::chromeos_menu::slider_set_right_active(&range, active);
+    }
 }
 
 pub fn chromeos_menu_create_volume_slider(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) -> gtk::Widget {

@@ -878,6 +878,9 @@ pub fn update_widgets_idle(gui: &Rc<Gui>) {
             if let Some(ring) = &b.nightlight_ring {
                 ring.queue_draw();
             }
+            if let Some(range) = b.cb_menu_brightness_slider.clone() {
+                crate::chromeos_menu::slider_set_right_active(&range, active);
+            }
         }
 
         if bluetooth_changed {

@@ -69,6 +69,17 @@ fn slider_set_right_button(range: &gtk::Range, button: &gtk::Button) {
     });
 }
 
+pub fn slider_set_right_active(range: &gtk::Range, active: bool) {
+    if let Some(button) = with_slider(range, |s| s.right_btn.clone(), None) {
+        let btn_ctx = button.style_context();
+        if active {
+            btn_ctx.add_class("cb-menu-slider-btn-active");
+        } else {
+            btn_ctx.remove_class("cb-menu-slider-btn-active");
+        }
+    }
+}
+
 /// Keep the slider track and the mute button in sync with the real mute state.
 pub fn sync_volume_mute_state(range: &gtk::Range, muted: bool) {
     let ctx = range.style_context();
@@ -77,14 +88,7 @@ pub fn sync_volume_mute_state(range: &gtk::Range, muted: bool) {
     } else {
         ctx.remove_class("cb-menu-slider-muted");
     }
-    if let Some(button) = with_slider(range, |s| s.right_btn.clone(), None) {
-        let btn_ctx = button.style_context();
-        if muted {
-            btn_ctx.add_class("cb-menu-slider-btn-active");
-        } else {
-            btn_ctx.remove_class("cb-menu-slider-btn-active");
-        }
-    }
+    slider_set_right_active(range, muted);
 }
 
 pub fn slider_get_visual_min(range: &gtk::Range) -> f64 {

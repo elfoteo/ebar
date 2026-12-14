@@ -12,6 +12,14 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+/// Build the `(ssv)` argument tuple used by `org.freedesktop.DBus.Properties.Set`.
+/// A `glib::Variant` inside a tuple is not automatically wrapped, so without
+/// `from_variant` this would become `(ssb)`/`(sss)` and D-Bus would reject it.
+pub fn property_set_params(interface: &str, property: &str, value: &glib::Variant) -> glib::Variant {
+    let wrapped = glib::Variant::from_variant(value);
+    glib::Variant::from((interface, property, wrapped))
+}
+
 /// C `strstr`-based JSON string extraction. Returns the first quoted string
 /// following `key` (the key must include its trailing colon for exact matches).
 pub fn json_str(haystack: &str, key: &str, outsz: usize) -> Option<String> {
@@ -285,5 +293,17 @@ pub fn launch_detached(action: &str) {
     {
         Ok(_) => {}
         Err(e) => eprintln!("launcher: could not run {action:?}: {e}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn property_set_params_have_ssv_signature() {
+        let value = glib::Variant::from(false);
+        let params = property_set_params("org.bluez.Adapter1", "Powered", &value);
+        assert_eq!(params.type_().as_str(), "(ssv)");
     }
 }

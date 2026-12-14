@@ -68,7 +68,7 @@ fn on_nightlight_scale_changed(range: &gtk::Range, weak_gui: &Weak<Gui>) {
     }
 }
 
-pub fn chromeos_menu_on_nightlight_clicked(gui: &Rc<Gui>) {
+pub fn chromeos_menu_on_nightlight_clicked(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) {
     let (level, mut last) = {
         let sys = gui.shared.sys();
         (sys.nightlight_level, sys.nightlight_last_level)
@@ -85,6 +85,7 @@ pub fn chromeos_menu_on_nightlight_clicked(gui: &Rc<Gui>) {
         }
         nightlight_set_level(gui, last);
     }
+    crate::chromeos_menu_quick_settings::chromeos_menu_show_main(bw, gui);
 }
 
 pub fn chromeos_menu_create_volume_slider(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) -> gtk::Widget {
@@ -128,6 +129,7 @@ pub fn chromeos_menu_create_brightness_nightlight_slider(bw: &Rc<RefCell<BarWind
     let scale_out = RefCell::new(None);
     let weak_gui = Rc::downgrade(gui);
     let weak_gui_nl = Rc::downgrade(gui);
+    let weak_bw_nl = Rc::downgrade(bw);
     let weak_bw = Rc::downgrade(bw);
     let weak_gui_arrow = Rc::downgrade(gui);
     let widget = create_menu_slider(
@@ -136,8 +138,8 @@ pub fn chromeos_menu_create_brightness_nightlight_slider(bw: &Rc<RefCell<BarWind
         bright,
         Some(Box::new(move |range| on_bright_scale_changed(range, &weak_gui))),
         Some(Box::new(move |_| {
-            if let Some(gui) = weak_gui_nl.upgrade() {
-                chromeos_menu_on_nightlight_clicked(&gui);
+            if let (Some(bw), Some(gui)) = (weak_bw_nl.upgrade(), weak_gui_nl.upgrade()) {
+                chromeos_menu_on_nightlight_clicked(&bw, &gui);
             }
         })),
         Some(Box::new(move || {

@@ -122,7 +122,7 @@ pub fn bluetooth_set_powered(powered: bool) -> Result<(), String> {
     let bus = bluetooth_bus().ok_or_else(|| "no system bus".to_string())?;
     let adapter = find_adapter_path(&bus).ok_or_else(|| "no Bluetooth adapter".to_string())?;
     let value = glib::Variant::from(powered);
-    let params = glib::Variant::from(("org.bluez.Adapter1", "Powered", value));
+    let params = crate::util::property_set_params("org.bluez.Adapter1", "Powered", &value);
     bus.call_sync(
         Some("org.bluez"),
         &adapter,

@@ -309,7 +309,7 @@ pub fn wifi_set_enabled(enabled: bool) {
         return;
     };
     let value = glib::Variant::from(enabled);
-    let params = glib::Variant::from((NM_DEST, "WirelessEnabled", value));
+    let params = crate::util::property_set_params(NM_DEST, "WirelessEnabled", &value);
     if let Err(e) = conn.call_sync(
         Some(NM_DEST),
         NM_PATH,

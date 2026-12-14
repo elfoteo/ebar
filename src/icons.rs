@@ -69,7 +69,6 @@ pub const ICON_METRIC_CPU: &str = "\u{f4bc}"; // CPU metric box
 pub const ICON_METRIC_GPU: &str = "\u{f08ae}"; // GPU metric box
 pub const ICON_METRIC_DISK: &str = "\u{f02ca}"; // disk metric box
 pub const ICON_METRIC_TEMP: &str = "\u{f050f}"; // temp metric boxes
-pub const ICON_CALENDAR: &str = "\u{f455}"; // calendar / today
 pub const ICON_MEDIA_PLAY: &str = "\u{f040a}"; // media play
 pub const ICON_MEDIA_PAUSE: &str = "\u{f03e4}"; // media pause
 pub const ICON_MEDIA_PREV: &str = "\u{f04ae}"; // media previous

@@ -408,7 +408,7 @@ pub fn chromeos_menu_apply_css(gui: &Rc<Gui>) {
     if cache.css.is_none() || cache.accent != cfg.chromeos.accent_color {
         let accent_light = crate::util::lighten_hex_color(&cfg.chromeos.accent_color, 0.15);
         let mut css = String::new();
-        css.push_str("* { text-shadow: none; box-shadow: none; } ");
+        css.push_str("* { text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; } ");
         css.push_str(".ebar-menu-window {   background-color: transparent;   background: none;   box-shadow: none;   border: none;   outline: none; } ");
         css.push_str("#menu-bg {   background-color: #2b2b2b;   border-radius: 24px;   border: 1px solid rgba(255,255,255,0.1); } ");
         css.push_str(".cb-menu {   padding: 16px; } ");

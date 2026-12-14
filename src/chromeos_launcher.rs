@@ -145,7 +145,8 @@ fn app_name_for_child(child: &gtk::FlowBoxChild) -> Option<String> {
 fn apply_launcher_css(gui: &Rc<Gui>) {
     let accent = &gui.shared.config.chromeos.accent_color;
     let mut css = String::new();
-    css.push_str("* { text-shadow: none; box-shadow: none; } ");
+    css.push_str("* { text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; transition: none; } ");
+    css.push_str("button, button:hover, button:active, button:checked, button:focus { text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; background-image: none; transition: none; } ");
     css.push_str(".launcher-window { background: none; } ");
     css.push_str("#launcher-bg {   background-color: #2b2b2b;   border-radius: 24px;   border: 1px solid rgba(255,255,255,0.1);   padding: 16px; } ");
     css.push_str(".launcher-search {   background-color: #3c3c3c;   border-radius: 24px;   padding: 8px 16px;   margin-bottom: 24px;   color: white;   font-size: 16px;   border: 1px solid transparent; } ");
@@ -153,10 +154,14 @@ fn apply_launcher_css(gui: &Rc<Gui>) {
     css.push_str(accent);
     css.push_str("; } ");
     css.push_str(".launcher-search entry {   background: none;   border: none;   box-shadow: none;   color: white; } ");
-    css.push_str(".launcher-app-btn {   background: none;   border: none;   outline: none;   box-shadow: none;   padding: 0;   margin: 0; } ");
-    css.push_str(".launcher-app-icon {   background: none;   border-radius: 32px;   padding: 0; } ");
-    css.push_str("");
-    css.push_str(".launcher-app-label {   color: #bfbac6;   font-size: 12px;   font-weight: 500; } ");
+    css.push_str(".launcher-app-btn {   background: none;   border: none;   outline: none;   box-shadow: none;   text-shadow: none;   -gtk-icon-shadow: none;   padding: 0;   margin: 0;   transition: none; } ");
+    css.push_str(".launcher-app-btn:hover, .launcher-app-btn:active {   background: none;   border: none;   outline: none;   box-shadow: none;   text-shadow: none;   -gtk-icon-shadow: none;   transition: none; } ");
+    css.push_str(".launcher-app-btn label, .launcher-app-btn:hover label {   text-shadow: none;   transition: none; } ");
+    css.push_str(".launcher-app-icon {   background: none;   border-radius: 32px;   padding: 0;   -gtk-icon-shadow: none;   transition: none; } ");
+    css.push_str(".launcher-app-btn:hover .launcher-app-icon {   -gtk-icon-shadow: none;   transition: none; } ");
+    css.push_str(".launcher-app-label {   color: #bfbac6;   font-size: 12px;   font-weight: 500;   text-shadow: none;   transition: none; } ");
+    css.push_str(".launcher-app-label:hover {   text-shadow: none; } ");
+    css.push_str(".launcher-search, .launcher-search entry, .launcher-scroll {   transition: none; } ");
     css.push_str(".launcher-scroll {   background: none;   border: none; } ");
     apply_css_from_string(&css, gtk::STYLE_PROVIDER_PRIORITY_USER);
 }

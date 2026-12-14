@@ -4,7 +4,6 @@ use crate::chromeos_launcher::close_all_chromeos_launchers;
 use crate::chromeos_menu::{
     close_all_chromeos_menus, pointer_is_over_widget, MENU_HEIGHT, MENU_WIDTH,
 };
-use crate::icons::ICON_CALENDAR;
 use crate::state::{BarWindow, Gui};
 use crate::util::{
     apply_css_from_string, apply_forcergbx_bypass, destroy_widget, get_time_ms, setup_transparent_window,
@@ -166,7 +165,7 @@ fn apply_calendar_css(gui: &Rc<Gui>) {
     let accent = &gui.shared.config.chromeos.accent_color;
     let accent_light = crate::util::lighten_hex_color(accent, 0.18);
     let mut css = String::new();
-    css.push_str("* { text-shadow: none; box-shadow: none; } ");
+    css.push_str("* { text-shadow: none; -gtk-icon-shadow: none; box-shadow: none; transition: none; } ");
     css.push_str(".calendar-window { background: none; } ");
     css.push_str("#calendar-bg { background-color: #2b2b2b; border-radius: 24px; border: 1px solid rgba(255,255,255,0.1); } ");
     css.push_str(".calendar-header { min-height: 54px; padding: 0 12px 0 20px; } ");
@@ -616,12 +615,51 @@ fn chevron_button(up: bool) -> gtk::Button {
     button
 }
 
-fn icon_button(icon: &str) -> gtk::Button {
-    let button = gtk::Button::with_label(icon);
+fn calendar_icon_button() -> gtk::Button {
+    let button = gtk::Button::new();
     button.set_relief(gtk::ReliefStyle::None);
     button.set_can_focus(false);
     button.set_valign(gtk::Align::Center);
     button.style_context().add_class("calendar-icon-btn");
+
+    let area = gtk::DrawingArea::new();
+    area.set_size_request(16, 16);
+    area.set_halign(gtk::Align::Center);
+    area.set_valign(gtk::Align::Center);
+    area.connect_draw(|_, cr| {
+        cr.set_source_rgba(0xe8 as f64 / 255.0, 0xea as f64 / 255.0, 0xed as f64 / 255.0, 1.0);
+        cr.set_line_width(1.3);
+        cr.set_line_cap(gtk::cairo::LineCap::Round);
+        cr.set_line_join(gtk::cairo::LineJoin::Round);
+
+        let x0 = 3.0;
+        let y0 = 4.5;
+        let x1 = 13.0;
+        let y1 = 13.5;
+        let r = 1.5;
+
+        cr.move_to(x0 + r, y0);
+        cr.line_to(x1 - r, y0);
+        cr.arc(x1 - r, y0 + r, r, -std::f64::consts::FRAC_PI_2, 0.0);
+        cr.line_to(x1, y1 - r);
+        cr.arc(x1 - r, y1 - r, r, 0.0, std::f64::consts::FRAC_PI_2);
+        cr.line_to(x0 + r, y1);
+        cr.arc(x0 + r, y1 - r, r, std::f64::consts::FRAC_PI_2, std::f64::consts::PI);
+        cr.line_to(x0, y0 + r);
+        cr.arc(x0 + r, y0 + r, r, std::f64::consts::PI, 3.0 * std::f64::consts::FRAC_PI_2);
+        cr.close_path();
+        let _ = cr.stroke();
+
+        cr.move_to(x0, y0 + 3.0);
+        cr.line_to(x1, y0 + 3.0);
+        cr.move_to(5.5, 2.5);
+        cr.line_to(5.5, 5.5);
+        cr.move_to(10.5, 2.5);
+        cr.line_to(10.5, 5.5);
+        let _ = cr.stroke();
+        glib::Propagation::Proceed
+    });
+    button.add(&area);
     button
 }
 
@@ -687,7 +725,7 @@ fn create_calendar_window(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) -> (gtk::W
     title_label.set_hexpand(true);
     header.pack_start(&title_label, true, true, 0);
 
-    let today_btn = icon_button(ICON_CALENDAR);
+    let today_btn = calendar_icon_button();
     let up_btn = chevron_button(true);
     let down_btn = chevron_button(false);
     let icons = gtk::Box::new(gtk::Orientation::Horizontal, 4);

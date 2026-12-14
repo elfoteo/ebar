@@ -32,7 +32,7 @@ pub fn apply_chromeos_css(gui: &Rc<Gui>) {
         let mut css = String::new();
         css.push_str("* { font-family: \"");
         css.push_str(&cfg.font.family);
-        css.push_str("\"; font-weight: 600; background: none; box-shadow: none; text-shadow: none; border: none; outline: none; -GtkWidget-focus-line-width: 0; -GtkWidget-focus-padding: 0; } ");
+        css.push_str("\"; font-weight: 600; background: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; border: none; outline: none; -GtkWidget-focus-line-width: 0; -GtkWidget-focus-padding: 0; } ");
         css.push_str("window, .background { background-color: transparent; } ");
         css.push_str("GtkButton { -GtkWidget-focus-padding: 0; -GtkWidget-focus-line-width: 0; } ");
 

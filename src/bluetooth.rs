@@ -6,6 +6,7 @@ use crate::state::Shared;
 use crate::{config::truncate_bytes, icons};
 use gtk::glib;
 use std::collections::HashMap;
+use std::process::Command;
 use std::sync::Arc;
 use std::thread;
 
@@ -119,6 +120,16 @@ pub fn bluetooth_get_status() -> BluetoothStatus {
 }
 
 pub fn bluetooth_set_powered(powered: bool) -> Result<(), String> {
+    if powered {
+        // BlueZ refuses Powered=true while the radio is rfkill soft-blocked.
+        // The toggle should also clear that block, just like a hardware switch.
+        match Command::new("rfkill").args(["unblock", "bluetooth"]).status() {
+            Ok(status) if status.success() => {}
+            Ok(status) => eprintln!("Bluetooth: rfkill unblock exited with {status}"),
+            Err(e) => eprintln!("Bluetooth: could not run rfkill: {e}"),
+        }
+    }
+
     let bus = bluetooth_bus().ok_or_else(|| "no system bus".to_string())?;
     let adapter = find_adapter_path(&bus).ok_or_else(|| "no Bluetooth adapter".to_string())?;
     let value = glib::Variant::from(powered);

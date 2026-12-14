@@ -39,6 +39,7 @@ pub struct SliderState {
     pub updating: bool,
     pub muted: bool,
     pub icon: Option<gtk::Label>,
+    pub right_btn: Option<gtk::Button>,
     pub recalc_src: Option<glib::SourceId>,
 }
 
@@ -59,6 +60,31 @@ fn with_slider<T>(range: &gtk::Range, f: impl FnOnce(&mut SliderState) -> T, def
 
 pub fn slider_icon(range: &gtk::Range) -> Option<gtk::Label> {
     with_slider(range, |s| s.icon.clone(), None)
+}
+
+fn slider_set_right_button(range: &gtk::Range, button: &gtk::Button) {
+    SLIDERS.with(|sliders| {
+        let mut map = sliders.borrow_mut();
+        map.entry(range_key(range)).or_default().right_btn = Some(button.clone());
+    });
+}
+
+/// Keep the slider track and the mute button in sync with the real mute state.
+pub fn sync_volume_mute_state(range: &gtk::Range, muted: bool) {
+    let ctx = range.style_context();
+    if muted {
+        ctx.add_class("cb-menu-slider-muted");
+    } else {
+        ctx.remove_class("cb-menu-slider-muted");
+    }
+    if let Some(button) = with_slider(range, |s| s.right_btn.clone(), None) {
+        let btn_ctx = button.style_context();
+        if muted {
+            btn_ctx.add_class("cb-menu-slider-btn-active");
+        } else {
+            btn_ctx.remove_class("cb-menu-slider-btn-active");
+        }
+    }
 }
 
 pub fn slider_get_visual_min(range: &gtk::Range) -> f64 {
@@ -795,6 +821,11 @@ pub fn create_menu_slider(
         right_btn.style_context().add_class("cb-menu-slider-btn");
         if right_active {
             right_btn.style_context().add_class("cb-menu-slider-btn-active");
+        }
+        if let Some(out) = scale_out {
+            if let Some(range) = out.borrow().as_ref() {
+                slider_set_right_button(range, &right_btn);
+            }
         }
         if let Some(on_right_clicked) = on_right_clicked {
             right_btn.connect_clicked(move |btn| on_right_clicked(btn));

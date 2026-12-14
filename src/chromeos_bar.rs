@@ -229,12 +229,7 @@ pub fn chromeos_update_tray(
             trigger_volume_popup_idle(bw, gui);
         }
         if let Some(range) = bw.borrow().cb_menu_volume_slider.clone() {
-            let ctx = range.style_context();
-            if d.vol_muted {
-                ctx.add_class("cb-menu-slider-muted");
-            } else {
-                ctx.remove_class("cb-menu-slider-muted");
-            }
+            crate::chromeos_menu::sync_volume_mute_state(&range, d.vol_muted);
             let last_manual = gui.shared.last_manual_vol_update.load(std::sync::atomic::Ordering::SeqCst);
             if !slider_is_updating(&range) && now - last_manual > 1 {
                 slider_set_updating(&range, true);

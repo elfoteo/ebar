@@ -208,12 +208,14 @@ pub fn pulse_set_volume(gui: &Gui, vol: f32) {
     let pulse = gui.pulse.borrow();
     let Some(pulse) = pulse.as_ref() else { return };
     let (channels, name, ready) = {
-        let c = pulse.core.borrow();
-        (
-            c.channels,
-            c.default_sink_name.clone(),
-            c.context.as_ref().is_some_and(|ctx| ctx.get_state() == State::Ready),
-        )
+        let mut c = pulse.core.borrow_mut();
+        let ready = c.context.as_ref().is_some_and(|ctx| ctx.get_state() == State::Ready);
+        let channels = c.channels;
+        let name = c.default_sink_name.clone();
+        if ready && channels > 0 {
+            c.query_seq = c.query_seq.wrapping_add(1);
+        }
+        (channels, name, ready)
     };
     if !ready || channels == 0 {
         return;
@@ -229,11 +231,13 @@ pub fn pulse_set_mute(gui: &Gui, mute: bool) {
     let pulse = gui.pulse.borrow();
     let Some(pulse) = pulse.as_ref() else { return };
     let (name, ready) = {
-        let c = pulse.core.borrow();
-        (
-            c.default_sink_name.clone(),
-            c.context.as_ref().is_some_and(|ctx| ctx.get_state() == State::Ready),
-        )
+        let mut c = pulse.core.borrow_mut();
+        let ready = c.context.as_ref().is_some_and(|ctx| ctx.get_state() == State::Ready);
+        let name = c.default_sink_name.clone();
+        if ready && !name.is_empty() {
+            c.query_seq = c.query_seq.wrapping_add(1);
+        }
+        (name, ready)
     };
     if !ready || name.is_empty() {
         return;

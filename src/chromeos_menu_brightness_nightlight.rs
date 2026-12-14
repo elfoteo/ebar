@@ -3,7 +3,7 @@
 
 use crate::chromeos_menu::{
     chromeos_menu_clear, chromeos_menu_create_subpage_header, create_menu_slider, slider_get_actual_value,
-    slider_is_updating,
+    slider_is_updating, sync_volume_mute_state,
 };
 use crate::icons::*;
 use crate::nightlight::nightlight_set_level;
@@ -113,11 +113,9 @@ pub fn chromeos_menu_create_volume_slider(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<
         Some(&scale_out),
     );
     if let Some(scale) = scale_out.into_inner() {
+        sync_volume_mute_state(&scale, muted);
         bw.borrow_mut().cb_menu_volume_slider = Some(scale);
     }
-    // Re-wire the mute button properly now that we can capture it.
-    // (create_menu_slider owns the button, so find it in the returned box.)
-    let _ = &widget;
     widget
 }
 
@@ -240,6 +238,7 @@ pub fn chromeos_menu_show_volume(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) {
     );
     content.pack_start(&vol_widget, false, false, 0);
     if let Some(scale) = scale_out.into_inner() {
+        sync_volume_mute_state(&scale, muted);
         bw.borrow_mut().cb_menu_volume_slider = Some(scale);
     }
 

@@ -320,11 +320,16 @@ pub fn connect_bar_destroy(win: &gtk::Window, bw: &Rc<RefCell<BarWindow>>, gui: 
             if let Some(gui) = weak_gui.upgrade() {
                 gui.windows.borrow_mut().retain(|w| !Rc::ptr_eq(w, &bw));
             }
-            let (popup, menu, launcher) = {
+            let (popup, menu, launcher, calendar) = {
                 let mut b = bw.borrow_mut();
                 b.cb_sys_label = None;
                 b.cb_launcher_btn = None;
-                (b.popup_window.take(), b.menu_window.take(), b.launcher_window.take())
+                (
+                    b.popup_window.take(),
+                    b.menu_window.take(),
+                    b.launcher_window.take(),
+                    b.calendar_window.take(),
+                )
             };
             if let Some(popup) = popup {
                 popup.close();
@@ -334,6 +339,9 @@ pub fn connect_bar_destroy(win: &gtk::Window, bw: &Rc<RefCell<BarWindow>>, gui: 
             }
             if let Some(launcher) = launcher {
                 launcher.close();
+            }
+            if let Some(calendar) = calendar {
+                calendar.close();
             }
             bw.borrow_mut().clear();
         }

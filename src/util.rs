@@ -12,6 +12,14 @@ use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+/// Destroy a GTK widget that we no longer use.
+///
+/// gtk-rs marks `gtk_widget_destroy` unsafe because the widget pointer must
+/// not be used after the call. Callers drop their references immediately.
+pub fn destroy_widget(widget: &gtk::Widget) {
+    unsafe { widget.destroy() };
+}
+
 /// Build the `(ssv)` argument tuple used by `org.freedesktop.DBus.Properties.Set`.
 /// A `glib::Variant` inside a tuple is not automatically wrapped, so without
 /// `from_variant` this would become `(ssb)`/`(sss)` and D-Bus would reject it.

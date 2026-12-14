@@ -96,6 +96,9 @@ pub struct BarWindow {
     pub cb_box: Option<gtk::Box>,
     pub menu_window: Option<gtk::Window>,
     pub launcher_window: Option<gtk::Window>,
+    pub calendar_window: Option<gtk::Window>,
+    pub calendar_ui: Option<std::rc::Rc<RefCell<crate::chromeos_calendar::CalendarUi>>>,
+    pub calendar_selected: Option<crate::chromeos_calendar::CalendarDate>,
     pub menu_view: String,
     pub cb_menu_kb_label: Option<gtk::Label>,
     pub cb_menu_bat_label: Option<gtk::Label>,
@@ -151,6 +154,9 @@ impl BarWindow {
             cb_box: None,
             menu_window: None,
             launcher_window: None,
+            calendar_window: None,
+            calendar_ui: None,
+            calendar_selected: None,
             menu_view: String::new(),
             cb_menu_kb_label: None,
             cb_menu_bat_label: None,
@@ -201,6 +207,8 @@ impl BarWindow {
         self.cb_box = None;
         self.menu_window = None;
         self.launcher_window = None;
+        self.calendar_window = None;
+        self.calendar_ui = None;
         self.menu_view.clear();
         self.cb_menu_kb_label = None;
         self.cb_menu_bat_label = None;

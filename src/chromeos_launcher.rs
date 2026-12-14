@@ -322,6 +322,7 @@ pub fn toggle_chromeos_launcher(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) {
     }
 
     close_all_chromeos_menus(gui);
+    crate::chromeos_calendar::close_all_chromeos_calendars(gui);
 
     if let Some(btn) = bw.borrow().cb_launcher_btn.clone() {
         btn.style_context().add_class("active");

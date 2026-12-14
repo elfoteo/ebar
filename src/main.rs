@@ -3,6 +3,7 @@
 mod bar;
 mod bluetooth;
 mod chromeos_bar;
+mod chromeos_calendar;
 mod chromeos_launcher;
 mod chromeos_menu;
 mod chromeos_menu_brightness_nightlight;
@@ -118,6 +119,7 @@ fn handle_update(gui: &Rc<Gui>, msg: UpdateMsg) {
         UpdateMsg::CloseMenus => {
             chromeos_menu::close_all_chromeos_menus(gui);
             chromeos_launcher::close_all_chromeos_launchers(gui);
+            chromeos_calendar::close_all_chromeos_calendars(gui);
         }
         UpdateMsg::AsyncDone { token, outcome } => {
             let callback = gui.async_callbacks.borrow_mut().remove(&token);

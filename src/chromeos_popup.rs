@@ -193,17 +193,16 @@ fn trigger_popup_generic(
     if gui.shared.config.mode != BarMode::ChromeOs {
         return;
     }
-    if bw.borrow().menu_window.is_some() {
+    if bw.borrow().menu_window.is_some() || bw.borrow().calendar_window.is_some() {
         if let Some(popup) = &bw.borrow().popup_window {
             popup.hide();
         }
         return;
     }
 
+    chromeos_menu_apply_css(gui);
     let needs_create = bw.borrow().popup_window.is_none();
     if needs_create {
-        chromeos_menu_apply_css(gui);
-
         let win = gtk::Window::new(gtk::WindowType::Toplevel);
         win.set_title("ebar-popup");
         win.set_widget_name("ebar-passive-popup-window");

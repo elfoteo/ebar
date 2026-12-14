@@ -178,10 +178,7 @@ pub fn chromeos_menu_clear(bw: &Rc<RefCell<BarWindow>>) {
     let main_box = bw.borrow().cb_menu_main_box.clone();
     let Some(main_box) = main_box else { return };
     for child in main_box.children() {
-        // GTK marks gtk_widget_destroy unsafe only because the widget pointer
-        // must not be used afterwards. We immediately drop our reference and
-        // clear the fields that could still point at these children.
-        unsafe { child.destroy() };
+        crate::util::destroy_widget(&child);
     }
     let mut b = bw.borrow_mut();
     b.cb_menu_volume_slider = None;
@@ -639,6 +636,7 @@ pub fn toggle_chromeos_menu(bw: &Rc<RefCell<BarWindow>>, gui: &Rc<Gui>) {
     }
 
     close_all_chromeos_launchers(gui);
+    crate::chromeos_calendar::close_all_chromeos_calendars(gui);
     {
         let mut b = bw.borrow_mut();
         if let Some(popup) = &b.popup_window {

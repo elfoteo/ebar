@@ -437,6 +437,7 @@ pub fn create_chromeos_bar_window(monitor: &gdk::Monitor, gui: &Rc<Gui>) {
     connect_bar_destroy(&win, &bw, gui);
 
     setup_chromeos_menu_toggle(&bw, gui);
+    crate::chromeos_calendar::setup_chromeos_calendar_toggle(&bw, gui);
     win.show_all();
 
     // Keep the global CSS function referenced from here as in the C file.
